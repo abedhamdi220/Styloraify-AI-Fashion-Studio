@@ -1,89 +1,89 @@
 # Styloraify AI Fashion Studio
 
-**Styloraify** هي منصة عربية لتصميم الأزياء بالذكاء الاصطناعي. تتيح للمستخدم إنشاء تصاميم لقطع محددة، تخصيص الوصف واللون وزاوية العرض، إدخال شعار أو صورة مستخدم ضمن طلب التوليد، ثم حفظ التصميم أو طلبه ومتابعة الإشعارات. كما تتضمن لوحة إدارة لإدارة المستخدمين والتصاميم والطلبات والكوبونات وتصاميم العرض.
+**Styloraify** is an Arabic-language AI fashion design platform. It lets users create designs for specific garments, customize the description, color, and viewing angle, include a logo or a user photo in the generation request, and then save or order the design and follow notifications. It also includes an admin panel for managing users, designs, orders, coupons, and showcase designs.
 
-> **حالة هذه النسخة:** دُمجت تحديثات الواجهة والخلفية وخدمة الصور المرفقة في الفرع `main`. نجح بناء واجهة الإنتاج وفحص صياغة خدمة Python. تبقى اختبارات Laravel وتكامل موفر الذكاء الاصطناعي غير منفذة في بيئة المراجعة الحالية لغياب PHP/Composer وبيانات الاعتماد التشغيلية؛ التفاصيل موجودة في [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
+> **Status of this version:** The frontend, backend, and bundled image-service updates have been merged into the `main` branch. The production frontend build and the syntax check of the Python service passed. The Laravel tests and the AI provider integration remain unexecuted in the current review environment, because PHP/Composer and the operational credentials are unavailable; details are in [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
-| الطبقة | المسار | المسؤولية |
+| Layer | Path | Responsibility |
 |---|---|---|
-| واجهة المستخدم | [`frontend/`](frontend/) | تطبيق React مع CRACO وTailwind ومكونات Radix، ويخدم رحلة المستخدم ولوحة الإدارة. |
-| واجهة Laravel | [`backend-laravel/`](backend-laravel/) | المصادقة، التصاميم، الطلبات، الكوبونات، التصاميم المعروضة، الإشعارات وواجهات الإدارة. |
-| خدمة الصور | [`backend-laravel/image-ai-service/`](backend-laravel/image-ai-service/) | خدمة FastAPI لتوليد الصورة وتركيب الشعار وصورة المستخدم وإعادة النتيجة بترميز Base64. |
-| مخطط البيانات | [`backend-laravel/database/`](backend-laravel/database/) | migrations وseeders لعناصر المستخدمين والتصاميم والطلبات والكوبونات والإشعارات. |
-| التوثيق | [`docs/`](docs/) | معمارية وتشغيل وتحقق وسجل تغييرات النسخة الحالية. |
+| User interface | [`frontend/`](frontend/) | A React application with CRACO, Tailwind, and Radix components, serving the user journey and the admin panel. |
+| Laravel API | [`backend-laravel/`](backend-laravel/) | Authentication, designs, orders, coupons, showcase designs, notifications, and admin endpoints. |
+| Image service | [`backend-laravel/image-ai-service/`](backend-laravel/image-ai-service/) | A FastAPI service that generates the image, composites the logo and the user photo, and returns the result Base64-encoded. |
+| Data schema | [`backend-laravel/database/`](backend-laravel/database/) | Migrations and seeders for users, designs, orders, coupons, and notifications. |
+| Documentation | [`docs/`](docs/) | Architecture, operations, verification, and the changelog for the current version. |
 
-## المعمارية وتدفق البيانات
+## Architecture and Data Flow
 
-تتواصل واجهة React مع API Laravel عبر متغيرات `REACT_APP_*`. تستقبل Laravel طلبات التوليد المحمية، وتفوض إنشاء الصورة إلى خدمة FastAPI الداخلية عبر `AI_SERVICE_URL`. تستخدم خدمة الصور مزود التوليد المعرّف في بيئة النشر، ثم تدمج الشعار أو صورة المستخدم عندما تكون البيانات متاحة وصحيحة، وتعيد النتيجة إلى Laravel ثم الواجهة. تبقى مفاتيح التكامل على الخادم فقط ولا تُضمّن في بناء React.
+The React frontend talks to the Laravel API through `REACT_APP_*` variables. Laravel receives protected generation requests and delegates image creation to the internal FastAPI service through `AI_SERVICE_URL`. The image service uses the generation provider configured in the deployment environment, then merges the logo or the user photo when the data is available and valid, and returns the result to Laravel and then to the frontend. Integration keys stay on the server only and are not bundled into the React build.
 
 ```mermaid
 flowchart LR
-    U[المستخدم] --> F[React Frontend]
+    U[User] --> F[React Frontend]
     F -->|JWT / API| L[Laravel API]
-    L -->|POST /generate + مفتاح داخلي| P[FastAPI Image Service]
-    P -->|طلب صورة| A[موفر توليد الصور]
+    L -->|POST /generate + internal key| P[FastAPI Image Service]
+    P -->|Image request| A[Image generation provider]
     A --> P
-    P -->|Base64 + حالة الشعار/الصورة| L
-    L --> D[(قاعدة البيانات)]
+    P -->|Base64 + logo/photo status| L
+    L --> D[(Database)]
     L --> F
-    M[المدير] --> F
+    M[Admin] --> F
     F -->|Admin API| L
 ```
 
-| النطاق الوظيفي | المكوّنات الرئيسة | السلوك |
+| Functional area | Main components | Behavior |
 |---|---|---|
-| المصادقة | `AuthController` و`OAuthController` و`GoogleLoginButton` | تسجيل ودخول محليان وتكامل Google OAuth اختياري، مع حفظ رمز الجلسة في الواجهة. |
-| إنشاء التصميم | `DesignController` و`DesignService` و`image_generator.py` | معاينة/توليد التصميم، التحقق من المدخلات، وحفظ التصميمات الناتجة. |
-| تخصيص الصورة | `image_generator.py` | إزالة خلفية الشعار، مواءمته مع منحنى القطعة وإضاءتها، وتركيب صورة المستخدم عند توفرها. |
-| المتجر والطلبات | `OrderController` و`CouponController` و`ShowcaseController` | إنشاء طلب، استخدام كوبون، متابعة الطلب، وعرض تصميمات مختارة. |
-| لوحة الإدارة | متحكمات `Admin/*` و`AdminDashboard` | إحصاءات وإدارة طلبات ومستخدمين وتصاميم وكوبونات وتصاميم العرض. |
-| الإشعارات | `NotificationController` والأحداث والمستمعات | حفظ وإظهار إشعارات مرتبطة بالأحداث التجارية والتصميمية. |
+| Authentication | `AuthController`, `OAuthController`, and `GoogleLoginButton` | Local registration and login and optional Google OAuth integration, with the session token stored in the frontend. |
+| Design creation | `DesignController`, `DesignService`, and `image_generator.py` | Previewing/generating the design, validating inputs, and saving the resulting designs. |
+| Image customization | `image_generator.py` | Removing the logo's background, fitting it to the garment's curvature and lighting, and compositing the user's photo when available. |
+| Store and orders | `OrderController`, `CouponController`, and `ShowcaseController` | Creating an order, applying a coupon, tracking the order, and displaying selected designs. |
+| Admin panel | `Admin/*` controllers and `AdminDashboard` | Statistics and management of orders, users, designs, coupons, and showcase designs. |
+| Notifications | `NotificationController`, events, and listeners | Storing and displaying notifications tied to business and design events. |
 
-## بدء التشغيل المحلي
+## Getting Started Locally
 
-تحتاج المنصة إلى ثلاث عمليات مستقلة: خادم Laravel، واجهة React، وخدمة FastAPI. استخدم حسابات وقيم تطوير فقط، ولا ترفع أي ملفات `.env` أو مفاتيح موفر الصور أو Google OAuth إلى Git.
+The platform needs three independent processes: the Laravel server, the React frontend, and the FastAPI service. Use development accounts and values only, and do not commit any `.env` files, image provider keys, or Google OAuth keys to Git.
 
-| الخدمة | الدليل | الإجراء المعتاد | المنفذ المرجعي |
+| Service | Directory | Usual action | Reference port |
 |---|---|---|---|
-| Laravel | `backend-laravel/` | تثبيت Composer، إنشاء `.env`، ضبط قاعدة البيانات، تشغيل migrations ثم خادم التطبيق. | 8000 |
-| React | `frontend/` | `npm install` ثم `npm start` للتطوير أو `npm run build` لإنتاج bundle. | 3000 افتراضيًا |
-| FastAPI | `backend-laravel/image-ai-service/` | إنشاء بيئة Python افتراضية، تثبيت `requirements.txt`، وضبط متغيرات البيئة ثم تشغيل Uvicorn. | 8002 |
+| Laravel | `backend-laravel/` | Install Composer dependencies, create `.env`, configure the database, run the migrations, then start the application server. | 8000 |
+| React | `frontend/` | `npm install` then `npm start` for development, or `npm run build` to produce a bundle. | 3000 by default |
+| FastAPI | `backend-laravel/image-ai-service/` | Create a Python virtual environment, install `requirements.txt`, set the environment variables, then run Uvicorn. | 8002 |
 
-### متغيرات البيئة الأساسية
+### Core Environment Variables
 
-| المجال | المتغير | الغرض |
+| Area | Variable | Purpose |
 |---|---|---|
-| الواجهة | `REACT_APP_BACKEND_URL` | أصل خادم Laravel المستخدم لمسارات API. |
-| الواجهة | `REACT_APP_API_URL` | عنوان API عند استخدامه من وحدات الواجهة. |
-| الواجهة | `REACT_APP_GOOGLE_CLIENT_ID` | معرف عميل Google OAuth العام؛ لا يُعد سرًا لكنه يجب أن يطابق نطاقات النشر. |
-| Laravel | `AI_SERVICE_URL` | عنوان خدمة FastAPI الداخلية؛ الإعداد الافتراضي يشير إلى `http://127.0.0.1:8002`. |
-| Laravel وخدمة الصور | `INTERNAL_SERVICE_KEY` | سر مشترك اختياري لحماية اتصال Laravel بخدمة الصور. |
-| خدمة الصور | `ALLOWED_ORIGINS` | أصول CORS المسموح بها؛ استخدم نطاقات محددة في الإنتاج. |
-| موفر الصور | بيانات اعتماد موفر التوليد | تُحقن في بيئة خدمة الصور فقط، ولا توضع في React أو المستودع. |
+| Frontend | `REACT_APP_BACKEND_URL` | The origin of the Laravel server used for API routes. |
+| Frontend | `REACT_APP_API_URL` | The API address when used from frontend modules. |
+| Frontend | `REACT_APP_GOOGLE_CLIENT_ID` | The public Google OAuth client ID; it is not a secret but it must match the deployment domains. |
+| Laravel | `AI_SERVICE_URL` | The address of the internal FastAPI service; the default setting points to `http://127.0.0.1:8002`. |
+| Laravel and the image service | `INTERNAL_SERVICE_KEY` | An optional shared secret that protects the connection from Laravel to the image service. |
+| Image service | `ALLOWED_ORIGINS` | The allowed CORS origins; use specific domains in production. |
+| Image provider | Generation provider credentials | Injected into the image service environment only, and not placed in React or the repository. |
 
-> خدمة الصور تستورد موفرًا باسم `emergentintegrations` عند تنفيذ التوليد. الملف [`requirements.txt`](backend-laravel/image-ai-service/requirements.txt) يوثق الاعتماديات العامة، لكن يجب أن يوفر فريق النشر حزمة/مستودع موفر التوليد المتوافق وبيانات اعتماده قبل تفعيل endpoint الحقيقي.
+> The image service imports a provider named `emergentintegrations` when it performs generation. The [`requirements.txt`](backend-laravel/image-ai-service/requirements.txt) file documents the public dependencies, but the deployment team must supply the compatible generation provider package/repository and its credentials before enabling the real endpoint.
 
-## التحقق الحالي
+## Current Verification
 
-| الاختبار | الحالة | الملاحظة |
+| Test | Status | Note |
 |---|---|---|
-| `npm run build` في `frontend/` | ناجح | أنتج bundle إنتاجيًا بنجاح بعد دمج الواجهة وتكامل Google OAuth. |
-| React test runner | يعمل، ولا توجد ملفات اختبار مطابقة | أُجري الأمر مع `--passWithNoTests` لتأكيد إعداد runner دون ادعاء وجود تغطية اختبار. |
-| فحص صياغة FastAPI | ناجح | تم التحقق من صياغة `image_generator.py` دون تشغيل الخادم أو الاتصال بمزود خارجي. |
-| Laravel/PHPUnit | غير منفذ | تتوفر ملفات Laravel والاختبارات، لكن PHP وComposer غير متاحين في بيئة المراجعة. |
-| التوليد الحقيقي وGoogle OAuth | غير منفذ | يتطلبان أسرارًا ونطاقات/حسابات موثقة في بيئة تشغيل معزولة. |
+| `npm run build` in `frontend/` | Passed | Produced a production bundle successfully after merging the frontend and the Google OAuth integration. |
+| React test runner | Works, with no matching test files | The command was run with `--passWithNoTests` to confirm the runner setup without claiming any test coverage exists. |
+| FastAPI syntax check | Passed | The syntax of `image_generator.py` was verified without running the server or connecting to an external provider. |
+| Laravel/PHPUnit | Not executed | The Laravel files and tests are available, but PHP and Composer are not available in the review environment. |
+| Real generation and Google OAuth | Not executed | They require secrets and verified domains/accounts in an isolated runtime environment. |
 
-## الملفات المضافة في هذه النسخة
+## Files Added in This Version
 
-تمت إضافة أو تحديث متحكمات وطلبات Form Request وAPI Resources وأحداث ومستمعات Laravel، وخدمة الصور، وواجهة التصميم ولوحة الإدارة والمصادقة عبر Google. أُصلحت كذلك ثلاثة أسماء ملفات Form Request غير متوافقة مع PSR-4 قبل الدمج كي تعمل آلية التحميل التلقائي في Laravel.
+Controllers, Form Requests, API Resources, Laravel events and listeners, the image service, the design interface, the admin panel, and Google authentication were added or updated. Three Form Request file names that were not PSR-4 compliant were also fixed before the merge so that Laravel's autoloading works.
 
-| الوثيقة | المحتوى |
+| Document | Content |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | تفصيل الطبقات وتدفقات التوليد والبيانات والوظائف الإدارية. |
-| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | إعداد كل خدمة، النسخ الاحتياطي، النشر، واستجابة الأعطال. |
-| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | النتائج الفعلية للفحص، ما لم يُختبر، وقائمة قبول قبل الإنتاج. |
-| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | ملخص الملفات والميزات التي أضيفت في هذه النسخة. |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Details of the layers, the generation and data flows, and the admin functions. |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Setting up each service, backups, deployment, and incident response. |
+| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | The actual verification results, what was not tested, and a pre-production acceptance checklist. |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | A summary of the files and features added in this version. |
 
-## الأمان والنشر
+## Security and Deployment
 
-احفظ الأسرار في مدير أسرار أو متغيرات بيئة محمية، واستخدم HTTPS وCORS مقيدًا ونطاقات Google OAuth صحيحة في الإنتاج. أبقِ خدمة FastAPI على شبكة خاصة خلف Laravel أو reverse proxy موثوق، وفعل `INTERNAL_SERVICE_KEY` متطابقًا على جانبي الاتصال. تستبعد قواعد Git ملفات البيئة وقواعد SQLite المحلية ومخرجات البناء ووسائط التشغيل المؤقتة.
+Keep secrets in a secrets manager or protected environment variables, and use HTTPS, restricted CORS, and correct Google OAuth domains in production. Keep the FastAPI service on a private network behind Laravel or a trusted reverse proxy, and enable an identical `INTERNAL_SERVICE_KEY` on both sides of the connection. The Git rules exclude environment files, local SQLite databases, build outputs, and temporary runtime artifacts.
