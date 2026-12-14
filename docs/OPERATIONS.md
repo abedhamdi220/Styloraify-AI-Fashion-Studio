@@ -1,83 +1,83 @@
-# الدليل التشغيلي لـ Styloraify
+# Styloraify Operations Guide
 
-## 1. المتطلبات
+## 1. Requirements
 
-يتكون النظام من ثلاث خدمات يجب تشغيلها ضمن شبكة موثوقة. يحتاج خادم Laravel إلى PHP وComposer وقاعدة بيانات متوافقة مع إعدادات `backend-laravel/.env`، وتحتاج الواجهة إلى Node.js وnpm، فيما تحتاج خدمة الصور إلى Python وبيئة افتراضية مستقلة. لا تستخدم قاعدة SQLite المرفقة في الأرشيف كقاعدة تطوير أو إنتاج؛ هي حالة محلية مولدة، وتبقى migrations وseeders هي المصدر المعتمد للمخطط.
+The system consists of three services that must run within a trusted network. The Laravel server needs PHP, Composer, and a database compatible with the settings in `backend-laravel/.env`; the frontend needs Node.js and npm; and the image service needs Python and a separate virtual environment. Do not use the SQLite database bundled in the archive as a development or production database; it is a locally generated state, and the migrations and seeders remain the authoritative source of the schema.
 
-| الخدمة | متطلبات التشغيل | ملف الاعتماد |
+| Service | Runtime requirements | Dependency file |
 |---|---|---|
-| Laravel | PHP المتوافق مع [`composer.json`](../backend-laravel/composer.json)، Composer، وقاعدة بيانات | `backend-laravel/composer.lock` |
-| React | Node.js وnpm | `frontend/package-lock.json` |
-| FastAPI | Python 3 وبيئة افتراضية | `backend-laravel/image-ai-service/requirements.txt` |
-| موفر الصور | حزمة/خدمة موفر التوليد وبيانات اعتمادها | عقد `emergentintegrations` المستخدم في `image_generator.py` |
+| Laravel | PHP compatible with [`composer.json`](../backend-laravel/composer.json), Composer, and a database | `backend-laravel/composer.lock` |
+| React | Node.js and npm | `frontend/package-lock.json` |
+| FastAPI | Python 3 and a virtual environment | `backend-laravel/image-ai-service/requirements.txt` |
+| Image provider | The generation provider package/service and its credentials | The `emergentintegrations` contract used in `image_generator.py` |
 
-## 2. إعداد البيئة
+## 2. Environment Setup
 
-أنشئ ملف بيئة مستقلًا لكل خدمة، ولا تستخدم ملفًا مشتركًا أو تضع بيانات اعتماد داخل الواجهة. القيم الآتية توضح العقد التشغيلي، لا قيمًا جاهزة للإنتاج.
+Create a separate environment file for each service, and do not use a shared file or place credentials inside the frontend. The following values illustrate the operational contract; they are not production-ready values.
 
-| الخدمة | المتغير | الوصف |
+| Service | Variable | Description |
 |---|---|---|
-| Laravel | `APP_ENV` و`APP_KEY` و`APP_URL` | إعداد التطبيق ومفتاح التشفير وعنوانه العام. |
-| Laravel | `DB_*` | الاتصال بقاعدة البيانات المختارة. |
-| Laravel | `AI_SERVICE_URL` | عنوان FastAPI الداخلي؛ راجع `config/services.php`. |
-| Laravel | `INTERNAL_SERVICE_KEY` | قيمة سرية تطابق خدمة الصور لحماية طلبات التوليد. |
-| React | `REACT_APP_BACKEND_URL` | أصل Laravel في بيئة الواجهة. |
-| React | `REACT_APP_API_URL` | أصل API عند استدعائه من وحدات العميل. |
-| React | `REACT_APP_GOOGLE_CLIENT_ID` | معرف عميل Google OAuth العام، مع ضبط authorized origins. |
-| FastAPI | `INTERNAL_SERVICE_KEY` | نفس السر الموجود في Laravel عند تفعيل التحقق الداخلي. |
-| FastAPI | `ALLOWED_ORIGINS` | قائمة origins مفصولة بفواصل؛ قيدها على واجهة الإنتاج. |
-| FastAPI | اعتماد موفر الصور | مفتاح/إعداد المزود في بيئة الخدمة فقط. |
+| Laravel | `APP_ENV`, `APP_KEY`, and `APP_URL` | Application settings, the encryption key, and its public address. |
+| Laravel | `DB_*` | The connection to the chosen database. |
+| Laravel | `AI_SERVICE_URL` | The internal FastAPI address; see `config/services.php`. |
+| Laravel | `INTERNAL_SERVICE_KEY` | A secret value that matches the image service to protect generation requests. |
+| React | `REACT_APP_BACKEND_URL` | The Laravel origin in the frontend environment. |
+| React | `REACT_APP_API_URL` | The API origin when called from client modules. |
+| React | `REACT_APP_GOOGLE_CLIENT_ID` | The public Google OAuth client ID, with the authorized origins configured. |
+| FastAPI | `INTERNAL_SERVICE_KEY` | The same secret present in Laravel when internal verification is enabled. |
+| FastAPI | `ALLOWED_ORIGINS` | A comma-separated list of origins; restrict it to the production frontend. |
+| FastAPI | Image provider credentials | The provider key/configuration in the service environment only. |
 
-> **قاعدة أمان:** متغيرات `REACT_APP_*` تُضمَّن في bundle ويمكن قراءتها من المتصفح. لا تضع API keys أو كلمات مرور أو أسرار داخلها مطلقًا.
+> **Security rule:** `REACT_APP_*` variables are embedded in the bundle and can be read from the browser. Never put API keys, passwords, or secrets inside them.
 
-## 3. تشغيل التطوير
+## 3. Running in Development
 
-نفذ الخطوات داخل كل دليل مخصص. استخدم نافذة أو خدمة منفصلة لكل عملية؛ لا تبدأ خادم الصور من عملية React أو من web worker عشوائي. قبل أول تشغيل للخلفية، راجع إعدادات قاعدة البيانات، نفذ migrations، وأنشئ بيانات تجريبية مقيّدة لبيئة local فقط.
+Carry out the steps inside each dedicated directory. Use a separate window or service for each process; do not start the image server from the React process or from an arbitrary web worker. Before the first backend run, review the database settings, run the migrations, and create sample data restricted to the local environment only.
 
-| المكوّن | التسلسل المقترح |
+| Component | Suggested sequence |
 |---|---|
-| Laravel | ثبّت اعتماديات Composer وفق lockfile، انسخ قالب البيئة في بيئة محلية، اضبط `APP_KEY` وDB، شغّل migrations/seeders، ثم ابدأ Laravel. |
-| React | داخل `frontend/` نفّذ `npm install`، اضبط متغيرات `REACT_APP_*`، ثم استخدم `npm start`. |
-| FastAPI | أنشئ virtual environment، ثبّت المتطلبات، وفر حزمة موفر الصور المعتمدة، ثم شغّل Uvicorn على شبكة محلية أو خاصة. |
+| Laravel | Install the Composer dependencies according to the lockfile, copy the environment template in a local environment, set `APP_KEY` and the DB, run the migrations/seeders, then start Laravel. |
+| React | Inside `frontend/`, run `npm install`, set the `REACT_APP_*` variables, then use `npm start`. |
+| FastAPI | Create a virtual environment, install the requirements, provide the approved image provider package, then run Uvicorn on a local or private network. |
 
-لا يكتمل تشغيل التوليد الحقيقي حتى تتوفر حزمة `emergentintegrations` أو بديلها المتوافق وبيانات اعتماد موفر الصور. لا تتجاوز هذا القيد بتعطيل التحقق الداخلي أو بوضع مفتاح مزود داخل الكود.
+Real generation does not run to completion until the `emergentintegrations` package or its compatible alternative and the image provider's credentials are available. Do not get around this limitation by disabling internal verification or by placing a provider key inside the code.
 
-## 4. بناء الواجهة والنشر
+## 4. Building the Frontend and Deploying
 
-ينتج `npm run build` ضمن `frontend/` مجلد `build/` للنشر الثابت. لا ترفعه إلى Git؛ هو مخرج قابل لإعادة البناء ومُستبعد في قواعد Git. انشره على CDN أو خادم static، واضبط متغيرات البيئة قبل عملية build؛ Create React App يقرأها وقت البناء لا بعده افتراضيًا.
+`npm run build` inside `frontend/` produces a `build/` folder for static deployment. Do not commit it to Git; it is a rebuildable output and is excluded in the Git rules. Deploy it to a CDN or a static server, and set the environment variables before the build process; Create React App reads them at build time, not afterward, by default.
 
-| بيئة النشر | الإجراء الضروري |
+| Deployment environment | Necessary action |
 |---|---|
-| التطوير | السماح لـReact على localhost بالاتصال بعنوان Laravel المحلي، مع FastAPI داخل شبكة التطوير. |
-| الاختبار | استخدام قاعدة بيانات ومفاتيح OAuth ومزود صور مستقلة، وتفعيل سجلات تشخيص دون بيانات مستخدم حقيقية. |
-| الإنتاج | HTTPS، reverse proxy، CORS مقيد، FastAPI غير مكشوف مباشرة للعامة، وبيانات اعتماد تدار عبر خدمة أسرار. |
+| Development | Allow React on localhost to connect to the local Laravel address, with FastAPI inside the development network. |
+| Testing | Use a separate database, OAuth keys, and image provider, and enable diagnostic logs without real user data. |
+| Production | HTTPS, a reverse proxy, restricted CORS, FastAPI not directly exposed to the public, and credentials managed through a secrets service. |
 
-## 5. FastAPI وخدمة الصور
+## 5. FastAPI and the Image Service
 
-تشغل الخدمة endpoint للصحة وendpoint للتوليد. يمر الطلب من Laravel إلى الخدمة مع سر داخلي حين يكون مفعّلًا. لا تسمح للعميل العام باستدعاء endpoint التوليد مباشرة في الإنتاج، لأن Laravel هو المكان المناسب لتطبيق الحصة والمصادقة وربط التصميم بالمستخدم.
+The service runs a health endpoint and a generation endpoint. The request passes from Laravel to the service with an internal secret when enabled. Do not allow the public client to call the generation endpoint directly in production, because Laravel is the appropriate place to apply the quota and authentication and to tie the design to the user.
 
-| عنصر تشغيلي | التوصية |
+| Operational item | Recommendation |
 |---|---|
-| المنفذ | استخدم المنفذ المرجعي 8002 داخل شبكة خاصة أو عرّفه عبر proxy. |
-| CORS | حدد origins صريحة؛ لا تستخدم wildcard مع cookies أو credentials. |
-| حجم الصورة | طبّق حدودًا في proxy وLaravel وFastAPI على payload Base64 لتفادي استنزاف الذاكرة. |
-| المهلات | ضع timeout معقولًا في Laravel عند الاتصال بالخدمة، وسجل فشل المزود دون كشف prompt أو token. |
-| التخزين | استخدم تخزينًا مراقبًا للصور الناتجة بدل الاحتفاظ ببيانات Base64 كبيرة في كل سجل إن نما الاستخدام. |
+| Port | Use the reference port 8002 inside a private network or expose it through a proxy. |
+| CORS | Specify explicit origins; do not use a wildcard with cookies or credentials. |
+| Image size | Apply limits in the proxy, Laravel, and FastAPI on the Base64 payload to avoid exhausting memory. |
+| Timeouts | Set a reasonable timeout in Laravel when connecting to the service, and log provider failures without exposing the prompt or the token. |
+| Storage | Use monitored storage for the resulting images instead of keeping large Base64 data in every record if usage grows. |
 
-## 6. الاستعادة والنسخ الاحتياطي
+## 6. Recovery and Backup
 
-نسخ قاعدة البيانات وملفات الوسائط الناتجة وسجلات الإعدادات السرية مسؤولية تشغيلية منفصلة عن Git. اختبر الاستعادة دوريًا في بيئة منفصلة. يجب أن تشمل خطة التعافي lockfiles وملفات النشر ونسخة من migrations، إضافة إلى بيانات قاعدة الإنتاج والوسائط التي لا ينبغي حفظها ضمن المستودع.
+Backing up the database, the resulting media files, and the secret configuration records is an operational responsibility separate from Git. Test restoration periodically in a separate environment. The recovery plan must include the lockfiles, the deployment files, and a copy of the migrations, in addition to the production database data and the media that should not be kept inside the repository.
 
-| الأصل | أسلوب الحماية |
+| Asset | Protection method |
 |---|---|
-| قاعدة البيانات | نسخ مشفر ومؤرخ واختبار استعادة دوري. |
-| أسرار OAuth وموفر الصور | مدير أسرار مع تدوير ومبدأ أقل صلاحية. |
-| وسائط التصميم | storage منفصل مع سياسة وصول واحتفاظ ونسخ احتياطي. |
-| lockfiles | تبقى في Git لضمان إعادة بناء متسقة. |
-| سجلات الأخطاء | تجميع مركزي مع تنقية tokens ومحتوى الصور والبيانات الشخصية. |
+| Database | An encrypted, dated backup and a periodic restore test. |
+| OAuth and image provider secrets | A secrets manager with rotation and the principle of least privilege. |
+| Design media | Separate storage with an access, retention, and backup policy. |
+| lockfiles | Kept in Git to ensure consistent rebuilds. |
+| Error logs | Central aggregation with tokens, image content, and personal data sanitized. |
 
-## 7. فحوص ما قبل الإنتاج
+## 7. Pre-Production Checks
 
-قبل الإطلاق، تحقق من تقييد CORS، صلاحيات الإدارة، عزل المستخدمين عند قراءة التصميمات والطلبات، وصحة تخفيض/استعادة الحصص. نفذ اختبارًا موثقًا يمر من الواجهة إلى Laravel ثم FastAPI باستخدام حساب ومفتاح مزود اختبار. تحقق من فشل آمن عند غياب `INTERNAL_SERVICE_KEY` أو مفتاح المزود أو Google client configuration، ولا تحول هذه الأخطاء إلى نجاح صامت.
+Before launch, verify that CORS is restricted, the admin permissions, user isolation when reading designs and orders, and that quota deduction/restoration works correctly. Run a documented test that goes from the frontend through Laravel to FastAPI using a test account and a test provider key. Verify a safe failure when `INTERNAL_SERVICE_KEY`, the provider key, or the Google client configuration is missing, and do not turn these errors into a silent success.
 
-راجع [`VERIFICATION.md`](VERIFICATION.md) لحالة الاختبارات التي أجريت على هذه النسخة وحدودها الفعلية.
+See [`VERIFICATION.md`](VERIFICATION.md) for the status of the tests that were performed on this version and their actual limits.

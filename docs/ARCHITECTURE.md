@@ -1,88 +1,88 @@
-# معمارية Styloraify
+# Styloraify Architecture
 
-## 1. المكونات الأساسية
+## 1. Core Components
 
-تعتمد Styloraify على فصل واضح بين الواجهة، ومنطق الأعمال، ومعالجة الصور. تعرض واجهة React رحلة التصميم والإدارة، وتنفذ Laravel المصادقة وحفظ البيانات والقرارات التجارية، بينما يعالج FastAPI طلبات الصور الثقيلة والاتصال بموفر التوليد. هذا الفصل يمنع وضع مفاتيح التوليد أو معالجة الصور داخل المتصفح، ويسمح بتوسيع خدمة الصور بصورة مستقلة عن API المستخدمين.
+Styloraify relies on a clear separation between the interface, the business logic, and image processing. The React frontend presents the design and administration journeys, Laravel handles authentication, data persistence, and business decisions, while FastAPI processes the heavy image requests and communicates with the generation provider. This separation keeps generation keys and image processing out of the browser, and lets the image service scale independently of the users' API.
 
-| المكوّن | المسار | التقنية | المسؤولية |
+| Component | Path | Technology | Responsibility |
 |---|---|---|---|
-| تطبيق العميل والإدارة | [`frontend/`](../frontend/) | React، CRACO، Tailwind، Radix | صفحات الهبوط واللوحة والتصميم والطلبات والإدارة والإشعارات. |
-| API الأعمال | [`backend-laravel/`](../backend-laravel/) | Laravel | JWT والمستخدمون والتصاميم والطلبات والكوبونات والتصاميم المعروضة والإشعارات. |
-| محرك الصور | [`backend-laravel/image-ai-service/`](../backend-laravel/image-ai-service/) | FastAPI، Pillow، NumPy | توليد الصورة، تركيب الشعار والصورة الشخصية، والتحويل Base64. |
-| التخزين | migrations في [`backend-laravel/database/`](../backend-laravel/database/) | قاعدة البيانات التي يختارها Laravel | كيان المستخدم والتصميم والطلب والكوبون والاستخدام والإشعار وتصميم العرض. |
+| Client and admin application | [`frontend/`](../frontend/) | React, CRACO, Tailwind, Radix | Landing pages, dashboard, design, orders, administration, and notifications. |
+| Business API | [`backend-laravel/`](../backend-laravel/) | Laravel | JWT, users, designs, orders, coupons, showcase designs, and notifications. |
+| Image engine | [`backend-laravel/image-ai-service/`](../backend-laravel/image-ai-service/) | FastAPI, Pillow, NumPy | Image generation, compositing the logo and the personal photo, and Base64 conversion. |
+| Storage | migrations in [`backend-laravel/database/`](../backend-laravel/database/) | The database chosen by Laravel | The user, design, order, coupon, usage, notification, and showcase design entities. |
 
-## 2. تدفق إنشاء التصميم
+## 2. The Design Creation Flow
 
-يتحقق Laravel من مدخلات التصميم وحصة المستخدم قبل استدعاء الخدمة الداخلية. لا ينبغي أن يتصل المتصفح مباشرة بخدمة FastAPI في الإنتاج؛ يمر الطلب عبر Laravel حتى يبقى التحكم في الهوية والحصة والسجل وإدارة الأسرار داخل الخادم.
+Laravel validates the design inputs and the user's quota before calling the internal service. In production, the browser should not connect to the FastAPI service directly; the request passes through Laravel so that control over identity, quota, logging, and secrets management stays on the server.
 
 ```mermaid
 sequenceDiagram
-    participant U as المستخدم
+    participant U as User
     participant F as React
     participant L as Laravel
     participant P as FastAPI Image Service
-    participant G as موفر توليد الصور
-    participant DB as قاعدة البيانات
+    participant G as Image generation provider
+    participant DB as Database
 
-    U->>F: يحدد القطعة والوصف واللون والزاوية
-    F->>L: طلب معاينة/إنشاء بتوكن المستخدم
-    L->>L: تحقق Form Request وحصة التصاميم
-    L->>P: POST /generate مع X-Internal-Key
-    P->>G: طلب توليد الصورة
-    G-->>P: صورة منشأة
-    P->>P: تركيب الشعار/الصورة الشخصية إن وجدا
-    P-->>L: Base64 + حالات التطبيق والتحذيرات
-    L->>DB: حفظ التصميم أو بياناته الوصفية
-    L-->>F: نتيجة التصميم
-    F-->>U: عرض النتيجة وخيارات الحفظ/الطلب
+    U->>F: Selects the garment, description, color, and angle
+    F->>L: Preview/create request with the user token
+    L->>L: Form Request validation and design quota check
+    L->>P: POST /generate with X-Internal-Key
+    P->>G: Image generation request
+    G-->>P: Generated image
+    P->>P: Composites the logo/personal photo if present
+    P-->>L: Base64 + application statuses and warnings
+    L->>DB: Saves the design or its metadata
+    L-->>F: Design result
+    F-->>U: Shows the result and save/order options
 ```
 
-| مرحلة | الملف/الطبقة | الضوابط |
+| Stage | File/layer | Controls |
 |---|---|---|
-| التحقق | `PreviewDesignRequest` و`SaveDesignRequest` | يفصل التحقق عن المتحكم ويضع حدودًا للمدخلات قبل المعالجة. |
-| التفويض | `DesignController` و`DesignPolicy` | يقيد عمليات التصميم بالمستخدم أو الصلاحية المناسبة. |
-| الاستدعاء الداخلي | `DesignService` | يستخدم `AI_SERVICE_URL` و`INTERNAL_SERVICE_KEY` للاتصال بالخدمة الداخلية. |
-| المعالجة | `image_generator.py` | يفك Base64 ويعالج الشعار والصورة ويعيد حقول نجاح/تحذير منفصلة. |
-| الاستمرارية | `Design` و`DesignResource` | يحفظ/يعرض البيانات المطلوبة للواجهة بعد اكتمال العملية. |
+| Validation | `PreviewDesignRequest` and `SaveDesignRequest` | Separates validation from the controller and sets limits on inputs before processing. |
+| Authorization | `DesignController` and `DesignPolicy` | Restricts design operations to the user or the appropriate permission. |
+| Internal call | `DesignService` | Uses `AI_SERVICE_URL` and `INTERNAL_SERVICE_KEY` to connect to the internal service. |
+| Processing | `image_generator.py` | Decodes Base64, processes the logo and the photo, and returns separate success/warning fields. |
+| Persistence | `Design` and `DesignResource` | Stores/exposes the data the frontend needs after the operation completes. |
 
-## 3. خدمة الصور
+## 3. The Image Service
 
-تعرض خدمة FastAPI endpoint صحيًا وendpoint توليد. تقبل بنية الطلب الوصف والقطعة واللون ونوع زاوية العرض، إضافة إلى شعار وصورة مستخدم اختياريين بصيغة Base64. تعيد الخدمة مؤشرات مستقلة عن نجاح تطبيق الشعار أو صورة المستخدم حتى لا تفترض الواجهة أن أي معالجة اختيارية نجحت بمجرد نجاح إنشاء الصورة الأساسية.
+The FastAPI service exposes a health endpoint and a generation endpoint. The request structure accepts the description, the garment, the color, and the viewing angle type, in addition to an optional logo and an optional user photo in Base64 format. The service returns indicators that are independent of whether the logo or the user photo was applied successfully, so that the frontend does not assume that any optional processing succeeded merely because the base image was created successfully.
 
-| قدرة | السلوك |
+| Capability | Behavior |
 |---|---|
-| تحسين الشعار | إزالة خلفية مسطحة، قص الحواف الشفافة، تحجيم متناسب، وتشويه خفيف يتوافق مع انحناء القطعة. |
-| دمج الإضاءة | استخدام منطقة القماش تحت الشعار للمزج البصري بدل لصق شعار مسطح بلا سياق. |
-| صورة المستخدم | تقبل صورة اختيارية من الواجهة ضمن عقد الطلب لمعالجة سيناريو المعاينة الشخصية. |
-| الحماية | تحقق اختياري من `X-Internal-Key` عندما يكون `INTERNAL_SERVICE_KEY` مضبوطًا. |
-| CORS | قيمة `ALLOWED_ORIGINS` تحدد الأصول المسموحة؛ لا تستخدم `*` مع credentials في الإنتاج. |
+| Logo enhancement | Removing a flat background, trimming transparent edges, proportional scaling, and a slight distortion that matches the garment's curvature. |
+| Lighting blending | Using the fabric area under the logo for visual blending instead of pasting a flat logo without context. |
+| User photo | Accepts an optional photo from the frontend within the request contract to handle the personal preview scenario. |
+| Protection | An optional check of `X-Internal-Key` when `INTERNAL_SERVICE_KEY` is set. |
+| CORS | The `ALLOWED_ORIGINS` value determines the allowed origins; do not use `*` with credentials in production. |
 
-> **حدود التكامل:** تستدعي الخدمة مزودًا من `emergentintegrations` داخل endpoint التوليد. هذا الموفر ليس جزءًا من الشفرة المرفقة، ولذلك يجب أن يورده فريق النشر من مصدره المعتمد قبل تفعيل التوليد الفعلي.
+> **Integration limits:** The service calls a provider from `emergentintegrations` inside the generation endpoint. This provider is not part of the bundled code, so the deployment team must supply it from its approved source before enabling actual generation.
 
-## 4. API والوظائف التجارية
+## 4. The API and Business Functions
 
-تنقسم API إلى مسارات المستخدم ومسارات المدير. تضيف النسخة الحالية Form Requests وAPI Resources لتقليل تكرار التحقق وتوحيد شكل الاستجابة، كما تضيف أحداثًا ومستمعات لربط التغييرات المهمة بالإشعارات والسجل التشغيلي.
+The API is divided into user routes and admin routes. The current version adds Form Requests and API Resources to reduce repeated validation and standardize the response shape, and also adds events and listeners to connect important changes to notifications and the operational log.
 
-| المجال | نقاط التنفيذ | النتيجة |
+| Area | Implementation points | Result |
 |---|---|---|
-| المستخدم والهوية | `AuthController` و`OAuthController` وطلبات `Auth/*` | تسجيل وإنشاء حساب وتكامل Google OAuth اختياري. |
-| التصاميم | `DesignController` و`DesignService` وطلبات `Designs/*` | معاينة وحفظ وإدارة تفضيلات التصميم. |
-| الطلبات والكوبونات | `OrderController` و`CouponController` و`CreateOrderRequest` | إنشاء طلب، التحقق من الكوبون، وتسجيل الاستخدام. |
-| التصاميم المعروضة | `ShowcaseController` و`ShowcaseDesign` | عرض واختيار التصاميم الترويجية. |
-| الإدارة | متحكمات `Admin/*` وطلبات `Admin/*` | إدارة المستخدمين والحصص والطلبات والتصاميم والكوبونات. |
-| الإشعارات | `NotificationController` والأحداث والمستمعات | إنشاء وإظهار وإدارة إشعارات مرتبطة بالدخول والتصميم والطلب والكوبون. |
+| User and identity | `AuthController`, `OAuthController`, and `Auth/*` requests | Registration, account creation, and optional Google OAuth integration. |
+| Designs | `DesignController`, `DesignService`, and `Designs/*` requests | Previewing, saving, and managing design preferences. |
+| Orders and coupons | `OrderController`, `CouponController`, and `CreateOrderRequest` | Creating an order, validating the coupon, and recording usage. |
+| Showcase designs | `ShowcaseController` and `ShowcaseDesign` | Displaying and selecting promotional designs. |
+| Administration | `Admin/*` controllers and `Admin/*` requests | Managing users, quotas, orders, designs, and coupons. |
+| Notifications | `NotificationController`, events, and listeners | Creating, displaying, and managing notifications tied to login, design, order, and coupon. |
 
-## 5. الواجهة
+## 5. The Frontend
 
-تستخدم الواجهة React Router لتقسيم المسارات العامة ولوحة المستخدم ولوحة المدير. تضيف النسخة [`GoogleLoginButton`](../frontend/src/components/GoogleLoginButton.jsx) المعتمد على `@react-oauth/google`، ولذلك يتطلب التشغيل ضبط `REACT_APP_GOOGLE_CLIENT_ID` وقبول نطاقات redirect الصحيحة في إعداد Google Cloud. تستخدم الواجهة `REACT_APP_BACKEND_URL` و`REACT_APP_API_URL` بدل عناوين ثابتة، وهو ما يسمح بفصل بيئات التطوير والاختبار والإنتاج.
+The frontend uses React Router to divide the public routes, the user panel, and the admin panel. This version adds the [`GoogleLoginButton`](../frontend/src/components/GoogleLoginButton.jsx), which relies on `@react-oauth/google`, so running it requires setting `REACT_APP_GOOGLE_CLIENT_ID` and accepting the correct redirect domains in the Google Cloud configuration. The frontend uses `REACT_APP_BACKEND_URL` and `REACT_APP_API_URL` instead of hardcoded addresses, which allows the development, test, and production environments to be separated.
 
-| الصفحة | المسؤولية |
+| Page | Responsibility |
 |---|---|
-| `LandingPage` | تعريف المنصة ومسار الدخول/التسجيل. |
-| `Dashboard` | اختيار القطعة، ضبط التصميم، رفع الشعار أو الصورة، عرض النتيجة، وإدارة التصميمات والطلبات. |
-| `AdminDashboard` | إحصاءات وإدارة المستخدمين والطلبات والتصاميم والكوبونات وتصاميم العرض. |
-| `ShowcaseManager` | إدارة المحتوى البصري المخصص للعرض. |
+| `LandingPage` | Introducing the platform and the login/registration path. |
+| `Dashboard` | Choosing the garment, configuring the design, uploading the logo or photo, displaying the result, and managing designs and orders. |
+| `AdminDashboard` | Statistics and management of users, orders, designs, coupons, and showcase designs. |
+| `ShowcaseManager` | Managing the visual content dedicated to display. |
 
-## 6. قواعد الصيانة
+## 6. Maintenance Rules
 
-عند إضافة endpoint جديد، أضف Form Request وResource عند الحاجة، وحدد سياسة الوصول قبل كتابة منطق الأعمال. لا تمرر Base64 كبيرًا بلا حدود، ولا تنقل token أو مفتاح موفر الصور إلى React. عند تغيير عقد `/generate`، حدث `ImageRequest` في FastAPI و`DesignService` وواجهة Dashboard معًا، ثم أضف اختبار قبول للتدفق الكامل في بيئة تتوفر فيها بيانات اختبار مزودة.
+When adding a new endpoint, add a Form Request and a Resource when needed, and define the access policy before writing the business logic. Do not pass large Base64 payloads without limits, and do not move the token or the image provider key into React. When changing the `/generate` contract, update `ImageRequest` in FastAPI, `DesignService`, and the Dashboard interface together, then add an acceptance test for the full flow in an environment where provisioned test data is available.
